@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gesture Expression AI</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #0f172a;
+        }
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        .container {
+            position: relative;
+            width: 90vw;
+            max-width: 800px;
+            aspect-ratio: 4/3;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            background: #1e293b;
+        }
+        #webcam, #output_canvas {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            transform: scaleX(-1); /* Mirror effect */
+        }
+        .overlay-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3rem;
+            font-weight: 800;
+            text-align: center;
+            text-shadow: 2px 2px 10px rgba(0,0,0,0.8);
+            pointer-events: none;
+            z-index: 10;
+            transition: all 0.3s ease;
+        }
+        .controls {
+            margin-top: 20px;
+            z-index: 20;
+        }
+        button {
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+        }
+        button:hover {
+            background: #4f46e5;
+            transform: scale(1.05);
+        }
+        .status {
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="status" id="status">Loading AI Models...</div>
+    
+    <div class="container">
+        <video id="webcam" playsinline></video>
+        <canvas id="output_canvas"></canvas>
+        <div id="gesture-text" class="overlay-text"></div>
+    </div>
+
+    <div class="controls">
+        <button id="start-btn">Start Camera</button>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('webcam');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const gestureText = document.getElementById('gesture-text');
+        const startBtn = document.getElementById('start-btn');
+        const statusMsg = document.getElementById('status');
+
+        let prevX = null;
+
+        function onResults(results) {
+            // Set canvas size to match video
+            canvasElement.width = videoElement.videoWidth;
+            canvasElement.height = videoElement.videoHeight;
+
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            
+            if (results.multiHandLandmarks) {
+                for (const landmarks of results.multiHandLandmarks) {
+                    // Draw the hand skeleton
+                    drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#6366f1', lineWidth: 5});
+                    drawLandmarks(canvasCtx, landmarks, {color: '#ffffff', lineWidth: 2});
+
+                    // Index finger tip is index 8
+                    const indexTip = landmarks[8];
+                    const currentX = indexTip.x;
+
+                    if (prevX !== null) {
+                        const diff = currentX - prevX;
+                        // Since we mirrored the video, a decrease in X (moving left on screen) 
+                        // is actually moving to the camera's right.
+                        if (diff < -0.02) { 
+                            gestureText.innerText = "I Love You ❤️";
+                            gestureText.style.color = "#f472b6";
+                        } else if (diff > 0.02) {
+                            gestureText.innerText = "I Miss You 💔";
+                            gestureText.style.color = "#60a5fa";
+                        }
+                    }
+                    prevX = currentX;
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({image: videoElement});
+            },
+            width: 1280,
+            height: 720
+        });
+
+        startBtn.addEventListener('click', () => {
+            statusMsg.innerText = "Camera Active - Wave your hand!";
+            camera.start();
+            startBtn.style.display = 'none';
+        });
+
+        // Initial status update
+        hands.initialize().then(() => {
+            statusMsg.innerText = "AI Ready. Click Start.";
+        });
+    </script>
+</body>
+</html>
